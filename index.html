@@ -164,13 +164,13 @@ if(Math.abs(cents)<=5){if(!okSince)okSince=t;else if(t-okSince>800)done[inst].ad
 function frame(t){requestAnimationFrame(frame);fr++;if(running&&fr%3===0)sense(t);
 const sig=cents!==null&&t-lastSig<1200,tg=sig?Math.max(-50,Math.min(50,cents))*1.2:0;
 needle+=(tg-needle)*0.16;$("nd").setAttribute("transform",`rotate(${needle.toFixed(2)} 150 140)`);
-const vi=sel!==null?sel:cur,tone=osc&&toneI===vi,target=tone?0.6:(sig?Math.min(1,rms*10):0);
+const vi=sel!==null?sel:cur,tone=osc&&toneI===vi,target=tone?(inst==="Guitar"?0.9*Math.exp(-(t-pluckT)/900):0.6):(sig?Math.min(1,rms*10):0);
 vamp+=(target-vamp)*0.2;const o=vi!==null?Sx[vi]:null,el=o&&$("ws"+vi);
 if(el&&o){if(vamp>0.03){const off=Math.sin(t*0.12)*vamp*8*(1+0.3*Math.sin(t*0.031));
 el.setAttribute("d",`${o.pre}Q${(o.nx+o.bx)/2+off} ${(o.ny+o.by)/2} ${o.bx} ${o.by} ${o.tail}`);vibI=vi}
 else if(vibI===vi){el.setAttribute("d",o.d);vibI=null}}}
 function stopOsc(){if(osc){try{osc.stop()}catch(e){}osc=null}toneI=null;$("tone").classList.remove("on");$("tone").textContent="Play reference tone"}
-function startTone(){const i=sel!==null?sel:cur;if(i===null)return;
+var pluckT=0;function startTone(){const i=sel!==null?sel:cur;if(i===null)return;if(!ctx||ctx.state==='closed')ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.resume)ctx.resume();if(osc){try{osc.stop()}catch(e){}osc=null}const f=fq(T[inst][i][1]),c=ctx,out=c.createGain();out.gain.value=0.9;out.connect(c.destination);if(inst==='Guitar'){const sr=c.sampleRate,len=Math.floor(sr*3),b=c.createBuffer(1,len,sr),d=b.getChannelData(0),H=Math.min(14,Math.floor(sr/2.4/f));for(let k=1;k<=H;k++){const a=Math.pow(k,-1.05)*(k===2?1.15:1),r=Math.exp(-(1.1+0.9*k)/sr),w=2*Math.PI*f*k*Math.sqrt(1+0.00006*k*k)/sr;let e=1;for(let n=0;n<len;n++){d[n]+=a*Math.sin(w*n)*e;e*=r}}let lp=0;const tl=Math.floor(sr*0.03);for(let n=0;n<tl;n++){lp+=(Math.random()*2-1-lp)*0.25;d[n]+=lp*0.35*(1-n/tl)}let m=0;for(let n=0;n<len;n++)m=Math.max(m,Math.abs(d[n]));for(let n=0;n<len;n++)d[n]=d[n]/m*0.8;const pl=()=>{const s=c.createBufferSource();s.buffer=b;s.connect(out);s.start();pluckT=performance.now()};pl();const iv=setInterval(pl,2600);osc={stop(){clearInterval(iv);out.gain.setTargetAtTime(0,c.currentTime,0.04);setTimeout(()=>{try{out.disconnect()}catch(e){}},300)}}}else{const vl=inst==='Viola',o=c.createOscillator();o.type='sawtooth';o.frequency.value=f;const lf=c.createOscillator(),lg=c.createGain();lf.frequency.value=5.2;lg.gain.value=0;lg.gain.setTargetAtTime(3,c.currentTime+0.5,0.5);lf.connect(lg);lg.connect(o.detune);const p1=c.createBiquadFilter();p1.type='peaking';p1.frequency.value=vl?420:520;p1.gain.value=5;p1.Q.value=1.2;const p2=c.createBiquadFilter();p2.type='peaking';p2.frequency.value=2400;p2.gain.value=4;p2.Q.value=1.5;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=vl?2600:3400;lp.Q.value=0.7;const g=c.createGain();g.gain.value=0;g.gain.setTargetAtTime(0.2,c.currentTime,0.08);const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let n=0;n<nd.length;n++)nd[n]=Math.random()*2-1;const ns=c.createBufferSource();ns.buffer=nb;ns.loop=true;const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2800;bp.Q.value=0.8;const ng=c.createGain();ng.gain.value=0.03;o.connect(p1);p1.connect(p2);p2.connect(lp);lp.connect(g);g.connect(out);ns.connect(bp);bp.connect(ng);ng.connect(g);o.start();lf.start();ns.start();osc={stop(){g.gain.setTargetAtTime(0,c.currentTime,0.05);setTimeout(()=>{try{o.stop();lf.stop();ns.stop();out.disconnect()}catch(e){}},300)}}}toneI=i;$('tone').classList.add('on');$('tone').textContent='Stop tone ('+T[inst][i][0]+')'}function startToneOld(){const i=sel!==null?sel:cur;if(i===null)return;
 if(!ctx||ctx.state==="closed")ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.resume)ctx.resume();
 if(osc){try{osc.stop()}catch(e){}}
 osc=ctx.createOscillator();const g=ctx.createGain();osc.type="triangle";osc.frequency.value=fq(T[inst][i][1]);g.gain.value=0.25;
@@ -190,4 +190,3 @@ tabs();refresh();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
-
