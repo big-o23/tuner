@@ -1,1 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>String Tuner</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--text:#1d1d1b;--muted:#8a867c;--line:#d9d5ca;--accent:#d2691e;--ok:#2e9d57;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171614;--card:#22211e;--text:#f1eee6;--muted:#8d897f;--line:#3a3833;--accent:#f0944d;--ok:#4cc77a}}
+:root[data-theme="dark"]{--bg:#171614;--card:#22211e;--text:#f1eee6;--muted:#8d897f;--line:#3a3833;--accent:#f0944d;--ok:#4cc77a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:460px;padding:20px 16px 32px}
+h1{font-size:20px;margin:0 0 14px;font-weight:600}
+.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);padding:10px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--accent);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:14px;padding:14px}
+svg{display:block;width:100%;height:auto}
+#pic{max-height:540px}
+.ws{stroke:#e6e1d2;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:var(--w)}
+.g.on .ws{stroke:var(--accent);stroke-width:calc(var(--w) + 1.6px)}
+.g.on.ok .ws{stroke:var(--ok)}
+.hit{stroke:transparent;fill:none;stroke-width:14;pointer-events:stroke}
+.wp{fill:url(#mt);stroke:#6b5a3e;stroke-width:1.5}
+.g.on .wp{fill:var(--accent);stroke:var(--accent)}
+.g.on.ok .wp{fill:var(--ok);stroke:var(--ok)}
+.sh{stroke:#8c8576;stroke-width:4;stroke-linecap:round}
+.g{cursor:pointer}
+.lab{fill:var(--text);font-size:15px;font-weight:600;text-anchor:middle}
+.g.on .lab{fill:var(--accent)}
+.lab.dn,.g.on.ok .lab{fill:var(--ok)}
+.note{font-size:56px;font-weight:700;text-align:center;line-height:1;min-height:56px}
+.sub{text-align:center;color:var(--muted);margin-top:6px;font-size:14px;min-height:20px}
+#nd line{stroke:var(--muted);stroke-width:3;stroke-linecap:round}
+#nd circle{fill:var(--muted)}
+#nd.ok line{stroke:var(--ok)}#nd.ok circle{fill:var(--ok)}
+.chips{display:flex;gap:6px;margin-top:6px}
+.chip{flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+.chip.done{color:var(--ok);border-color:var(--ok)}
+.row{display:flex;gap:8px;margin-top:12px;align-items:center}
+.row button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.row button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.row button.on{border-color:var(--accent);color:var(--accent)}
+.ref{justify-content:center;gap:14px;color:var(--muted);font-size:14px}
+.ref button{flex:none;width:38px;padding:8px}
+.ref b{color:var(--text);min-width:96px;text-align:center}
+.msg{color:var(--muted);font-size:13px;text-align:center;margin-top:10px;min-height:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>String Tuner</h1>
+<div class="tabs" id="tabs"></div>
+<div class="card"><svg id="pic" viewBox="0 0 300 580" role="img" aria-label="Instrument strings"></svg></div>
+<div class="card">
+<div class="note" id="note">–</div>
+<div class="sub" id="sub">Press Start, then play a string</div>
+<svg id="gauge" viewBox="0 0 300 160" aria-hidden="true"></svg>
+<div class="chips" id="chips"></div>
+<div class="row"><button class="pri" id="start">Start microphone</button><button id="auto" class="on">Auto-detect string</button></div>
+<div class="row"><button id="tone">Play reference tone</button><button id="reset">Reset ticks</button></div>
+<div class="row ref"><span>Reference A4</span><button id="rm" aria-label="Lower pitch">−</button><b id="rv">440 Hz</b><button id="rp" aria-label="Raise pitch">+</button></div>
+<div class="msg" id="msg">Tap a string or its peg to lock onto it.</div>
+</div>
+</main>
+<script>
+const T={Guitar:[["E2",40],["A2",45],["D3",50],["G3",55],["B3",59],["E4",64]],
+Violin:[["G3",55],["D4",62],["A4",69],["E5",76]],Viola:[["C3",48],["G3",55],["D4",62],["A4",69]]};
+let ref=440;try{ref=+localStorage.getItem("ref")||440}catch(e){}
+const fq=m=>ref*Math.pow(2,(m-69)/12),$=id=>document.getElementById(id);
+let inst="Guitar",sel=null,cur=null,cents=null,ctx=null,an=null,buf=null,stream=null,running=false,osc=null,toneI=null,
+rms=0,needle=0,lastSig=0,okSince=0,key="",Sx=[],hist=[],vamp=0,vibI=null,fr=0;
+const done={Guitar:new Set(),Violin:new Set(),Viola:new Set()};
+const DEFS=`<defs><linearGradient id="wd" x1="0" x2="1"><stop offset="0" stop-color="#e0a35a"/><stop offset=".5" stop-color="#c98a4b"/><stop offset="1" stop-color="#a86a30"/></linearGradient>
+<linearGradient id="vd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e59a3c"/><stop offset=".55" stop-color="#b9692a"/><stop offset="1" stop-color="#7a3a12"/></linearGradient>
+<linearGradient id="eb" x1="0" x2="1"><stop offset="0" stop-color="#3a2d22"/><stop offset=".5" stop-color="#1b130d"/><stop offset="1" stop-color="#2e231a"/></linearGradient>
+<radialGradient id="mt" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9a9484"/></radialGradient></defs>`;
+const BG="M150 262C125 262 98 275 96 305C94 335 108 345 108 365C108 388 72 405 72 460C72 520 110 548 150 548C190 548 228 520 228 460C228 405 192 388 192 365C192 345 206 335 204 305C202 275 175 262 150 262Z";
+const BV="M150 295C120 295 102 305 100 330C98 355 112 368 120 385C126 398 118 408 108 418C85 440 82 480 94 510C106 540 128 558 150 558C172 558 194 540 206 510C218 480 215 440 192 418C182 408 174 398 180 385C188 368 202 355 200 330C198 305 180 295 150 295Z";
+const sc=(p,x,y,k,a)=>`<path d="${p}" transform="translate(${x} ${y}) scale(${k}) translate(${-x} ${-y})" ${a}/>`;
+function tabs(){$("tabs").innerHTML=Object.keys(T).map(k=>`<button class="${k===inst?"on":""}" data-i="${k}">${k}</button>`).join("");
+$("tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{inst=b.dataset.i;sel=null;cur=null;cents=null;stopOsc();$("auto").classList.add("on");tabs();key="";refresh();});}
+function pick(i){sel=i;cur=i;cents=null;okSince=0;hist=[];$("auto").classList.remove("on");if(osc)startTone();key="";refresh();}
+function draw(){
+const s=T[inst],n=s.length,gt=inst==="Guitar",on=i=>sel!==null?sel===i:cur===i,
+ok=i=>on(i)&&cents!==null&&Math.abs(cents)<=5,cls=i=>`g${on(i)?" on":""}${ok(i)?" ok":""}`;
+let art=DEFS;Sx=[];
+if(gt){
+art+=`<path d="${BG}" transform="translate(3 5)" fill="#000" opacity=".18"/><path d="${BG}" fill="url(#wd)" stroke="#5a3414" stroke-width="3"/>`
++sc(BG,150,405,.95,'fill="none" stroke="#2b1708" stroke-width="2.2"')+sc(BG,150,405,.9,'fill="none" stroke="#f0dfb8" stroke-width=".8" opacity=".6"')
++`<ellipse cx="122" cy="312" rx="13" ry="30" transform="rotate(12 122 312)" fill="#fff" opacity=".13"/>
+<path d="M170 372C186 368 194 384 190 402C186 420 172 426 162 420C174 404 174 388 170 372Z" fill="#2a1710" opacity=".88"/>
+<circle cx="150" cy="345" r="27" fill="#120a05"/><circle cx="150" cy="345" r="30" fill="none" stroke="#f0dfb8" stroke-width="1.4"/><circle cx="150" cy="345" r="33" fill="none" stroke="#2b1708" stroke-width="3"/><circle cx="150" cy="345" r="36" fill="none" stroke="#f0dfb8" stroke-width=".8"/>
+<polygon points="126,92 174,92 180,292 120,292" fill="url(#wd)" stroke="#5a3414" stroke-width="1.5"/>
+<polygon points="130,92 170,92 176,290 124,290" fill="url(#eb)"/>
+<path d="M122 92L122 28Q122 8 142 8L158 8Q178 8 178 28L178 92Z" fill="url(#eb)" stroke="#120b06" stroke-width="2"/><path d="M143 24L157 24L155 50L145 50Z" fill="#c98a4b" opacity=".35"/>
+<rect x="129" y="90" width="42" height="4" rx="1" fill="#f3ecd8"/>
+<rect x="112" y="474" width="76" height="18" rx="6" fill="#2a1b12"/><rect x="118" y="478" width="64" height="3" fill="#f3ecd8"/>`;
+[125,155,182,207,231,253,274].forEach(y=>{const w=20+6*(y-92)/198;art+=`<line x1="${150-w}" y1="${y}" x2="${150+w}" y2="${y}" stroke="#cfd2d6" stroke-width="1.3"/>`});
+[168,219,242].forEach(y=>art+=`<circle cx="150" cy="${y}" r="2.6" fill="#f0ead8"/>`);
+for(let i=0;i<6;i++)art+=`<circle cx="${126+i*9.6}" cy="486" r="2" fill="#efe6cf"/>`;
+const ty=[26,50,74];
+for(let i=0;i<n;i++){const left=i<3,y=left?ty[2-i]:ty[i-3],px=left?135:165;
+Sx.push({i,px,y,pre:`M${px} ${y}L${133.4+i*6.64} 92 `,nx:133.4+i*6.64,ny:92,bx:126+i*9.6,by:480,tail:"",kx:left?106:194,lx:left?82:218,sx:left?122:178,r:8});}
+}else{
+const k=inst==="Viola"?1.05:1,tf=`translate(150 430) scale(${k}) translate(-150 -430)`;
+art+=`<g transform="${tf}"><path d="${BV}" transform="translate(3 5)" fill="#000" opacity=".2"/><path d="${BV}" fill="url(#vd)" stroke="#4b2208" stroke-width="3"/>`
++sc(BV,150,427,.94,'fill="none" stroke="#2a1205" stroke-width="2"')+sc(BV,150,427,.9,'fill="none" stroke="#f0dfb8" stroke-width=".7" opacity=".45"')
++`<ellipse cx="128" cy="335" rx="14" ry="22" fill="#fff" opacity=".14"/><ellipse cx="170" cy="520" rx="18" ry="22" fill="#fff" opacity=".08"/>
+<path d="M127 430C119 443 121 453 128 460C133 466 131 472 127 478" fill="none" stroke="#150c05" stroke-width="3.2" stroke-linecap="round"/><circle cx="127" cy="427" r="3.2" fill="#150c05"/><circle cx="127" cy="481" r="3.2" fill="#150c05"/>
+<path d="M173 430C181 443 179 453 172 460C167 466 169 472 173 478" fill="none" stroke="#150c05" stroke-width="3.2" stroke-linecap="round"/><circle cx="173" cy="427" r="3.2" fill="#150c05"/><circle cx="173" cy="481" r="3.2" fill="#150c05"/></g>
+<ellipse cx="116" cy="526" rx="20" ry="26" fill="url(#eb)" opacity=".92"/>
+<polygon points="141,510 159,510 155,552 145,552" fill="url(#eb)"/><circle cx="150" cy="555" r="3.5" fill="#1b130d"/>
+<polygon points="139,118 161,118 167,352 133,352" fill="url(#eb)"/>
+<path d="M122 504L128 491Q150 480 172 491L178 504L168 504Q164 496 150 496Q136 496 132 504Z" fill="#ecd9a8" stroke="#8a6a30" stroke-width="1.5"/>
+<path d="M134 40L166 40L168 120L132 120Z" fill="url(#vd)" stroke="#4b2208" stroke-width="2"/><rect x="140" y="44" width="20" height="74" rx="3" fill="#150c05"/>
+<circle cx="150" cy="26" r="17" fill="url(#vd)" stroke="#4b2208" stroke-width="2"/><path d="M150 26m0-3a3 3 0 1 1-3 3a6 6 0 1 1 6-6a9 9 0 1 1-9 9a12 12 0 1 1 12-12" fill="none" stroke="#4b2208" stroke-width="1.4"/>
+<rect x="138" y="116" width="24" height="4" rx="1" fill="#f3ecd8"/>`;
+for(let i=0;i<4;i++)art+=`<circle cx="${144+i*4}" cy="514" r="1.8" fill="#c9c4b4"/>`;
+const ty=[54,72,90,108];
+for(let i=0;i<n;i++){const left=i<2,y=ty[[2,0,1,3][i]],px=left?142:158;
+Sx.push({i,px,y,pre:`M${px} ${y}L${141+i*6} 120 `,nx:141+i*6,ny:120,bx:132+i*12,by:486,tail:`L${144+i*4} 516`,kx:left?118:182,lx:left?90:210,sx:px,r:7});}
+}
+Sx.forEach(o=>art+=`<circle cx="${o.px}" cy="${o.y}" r="3" fill="#cfc8b4"/>`);
+const w=i=>(2.4-i*1.5/(n-1)).toFixed(2);
+Sx.slice().sort((a,b)=>on(a.i)-on(b.i)).forEach(o=>{o.d=`${o.pre}L${o.bx} ${o.by} ${o.tail}`;
+art+=`<g class="${cls(o.i)}" data-i="${o.i}"><path class="ws" id="ws${o.i}" style="--w:${w(o.i)}px" d="${o.d}"/><path class="hit" d="${o.d}"/></g>`});
+Sx.forEach(o=>art+=`<g class="${cls(o.i)}" data-i="${o.i}"><line class="sh" x1="${o.sx}" y1="${o.y}" x2="${o.kx}" y2="${o.y}"/><circle class="wp" cx="${o.kx}" cy="${o.y}" r="${o.r}"/><circle cx="${o.kx}" cy="${o.y}" r="2.8" fill="#8c8576" opacity=".5"/><text class="lab${done[inst].has(o.i)?" dn":""}" x="${o.lx}" y="${o.y+5}">${s[o.i][0]}${done[inst].has(o.i)?" ✓":""}</text></g>`);
+$("pic").innerHTML=art;vibI=null;
+$("pic").querySelectorAll(".g").forEach(g=>g.onclick=()=>pick(+g.dataset.i));
+$("chips").innerHTML=s.map((t,i)=>`<button class="chip${on(i)?" on":""}${done[inst].has(i)?" done":""}" data-i="${i}">${t[0]}${done[inst].has(i)?" ✓":""}</button>`).join("");
+$("chips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>pick(+b.dataset.i));}
+function refresh(){const k=inst+sel+"|"+cur+"|"+(cents!==null&&Math.abs(cents)<=5)+"|"+[...done[inst]].join();
+if(k!==key){key=k;draw();}readout();
+if(done[inst].size===T[inst].length)$("msg").textContent="All strings tuned ✓ — nice work!";}
+function readout(){const i=sel!==null?sel:cur,nd=$("nd");
+if(i===null){$("note").textContent="–";$("sub").textContent=running?"Play a string…":"Press Start, then play a string";nd.classList.remove("ok");return;}
+const t=T[inst][i];$("note").textContent=t[0].replace(/\d/,"");
+if(cents===null){$("sub").textContent=`${t[0]} · ${fq(t[1]).toFixed(1)} Hz — play the string`;nd.classList.remove("ok");return;}
+const o=Math.abs(cents)<=5;nd.classList.toggle("ok",o);
+$("sub").textContent=o?"In tune ✓":(cents<0?`Too low — tighten (${Math.round(cents)} cents)`:`Too high — loosen (+${Math.round(cents)} cents)`);}
+const P=(c,r)=>{const a=c*1.2*Math.PI/180;return(150+r*Math.sin(a)).toFixed(1)+" "+(140-r*Math.cos(a)).toFixed(1)};
+(function(){let g=`<path d="M${P(-50,110)}A110 110 0 0 1 ${P(50,110)}" fill="none" stroke="var(--line)" stroke-width="4"/><path d="M${P(-5,110)}A110 110 0 0 1 ${P(5,110)}" fill="none" stroke="var(--ok)" stroke-width="12" opacity=".4"/>`;
+for(let c=-50;c<=50;c+=10){const m=c%50===0||c===0;g+=`<line x1="${P(c,m?90:99).split(" ")[0]}" y1="${P(c,m?90:99).split(" ")[1]}" x2="${P(c,110).split(" ")[0]}" y2="${P(c,110).split(" ")[1]}" stroke="var(--muted)" stroke-width="${m?2:1.2}"/>`}
+const L=(c,t,r)=>`<text x="${P(c,r).split(" ")[0]}" y="${P(c,r).split(" ")[1]}" fill="var(--muted)" font-size="14" text-anchor="middle">${t}</text>`;
+g+=L(-50,"♭",126)+L(50,"♯",126)+L(0,"0",126)+`<g id="nd"><line x1="150" y1="140" x2="150" y2="46"/><circle cx="150" cy="140" r="7"/></g>`;$("gauge").innerHTML=g;})();
+function detect(b,sr){const N=b.length;let e=0;for(let i=0;i<N;i++)e+=b[i]*b[i];rms=Math.sqrt(e/N);if(rms<0.01)return -1;
+const lo=Math.floor(sr/1000),hi=Math.floor(sr/70),L=N-hi,r=new Float32Array(hi+2);let e0=0;for(let i=0;i<L;i++)e0+=b[i]*b[i];
+for(let d=lo;d<=hi;d++){let s=0,e2=0;for(let i=0;i<L;i++){s+=b[i]*b[i+d];e2+=b[i+d]*b[i+d]}r[d]=s/Math.sqrt(e0*e2+1e-9)}
+let m=0;for(let d=lo+1;d<hi;d++)if(r[d]>m)m=r[d];if(m<0.8)return -1;
+for(let d=lo+1;d<hi;d++)if(r[d]>=0.92*m&&r[d]>=r[d-1]&&r[d]>=r[d+1]){const a=r[d-1],bb=r[d],c=r[d+1],den=a-2*bb+c;return sr/(d+(den?0.5*(a-c)/den:0))}return -1}
+function sense(t){an.getFloatTimeDomainData(buf);const f=detect(buf,ctx.sampleRate);
+if(f<0){if(t-lastSig>1200&&cents!==null){cents=null;hist=[];okSince=0;refresh()}return}
+lastSig=t;const s=T[inst];let bi=sel!==null?sel:0,bc=1e9;
+if(sel===null)s.forEach((m,i)=>{const c=Math.abs(1200*Math.log2(f/fq(m[1])));if(c<bc){bc=c;bi=i}});
+const c=1200*Math.log2(f/fq(s[bi][1]));if(sel===null&&Math.abs(c)>200)return;
+if(bi!==cur){hist=[];okSince=0}cur=bi;hist.push(c);if(hist.length>5)hist.shift();
+cents=hist.slice().sort((a,b)=>a-b)[hist.length>>1];
+if(Math.abs(cents)<=5){if(!okSince)okSince=t;else if(t-okSince>800)done[inst].add(bi)}else okSince=0;refresh()}
+function frame(t){requestAnimationFrame(frame);fr++;if(running&&fr%3===0)sense(t);
+const sig=cents!==null&&t-lastSig<1200,tg=sig?Math.max(-50,Math.min(50,cents))*1.2:0;
+needle+=(tg-needle)*0.16;$("nd").setAttribute("transform",`rotate(${needle.toFixed(2)} 150 140)`);
+const vi=sel!==null?sel:cur,tone=osc&&toneI===vi,target=tone?0.6:(sig?Math.min(1,rms*10):0);
+vamp+=(target-vamp)*0.2;const o=vi!==null?Sx[vi]:null,el=o&&$("ws"+vi);
+if(el&&o){if(vamp>0.03){const off=Math.sin(t*0.12)*vamp*8*(1+0.3*Math.sin(t*0.031));
+el.setAttribute("d",`${o.pre}Q${(o.nx+o.bx)/2+off} ${(o.ny+o.by)/2} ${o.bx} ${o.by} ${o.tail}`);vibI=vi}
+else if(vibI===vi){el.setAttribute("d",o.d);vibI=null}}}
+function stopOsc(){if(osc){try{osc.stop()}catch(e){}osc=null}toneI=null;$("tone").classList.remove("on");$("tone").textContent="Play reference tone"}
+function startTone(){const i=sel!==null?sel:cur;if(i===null)return;
+if(!ctx||ctx.state==="closed")ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.resume)ctx.resume();
+if(osc){try{osc.stop()}catch(e){}}
+osc=ctx.createOscillator();const g=ctx.createGain();osc.type="triangle";osc.frequency.value=fq(T[inst][i][1]);g.gain.value=0.25;
+osc.connect(g).connect(ctx.destination);osc.start();toneI=i;$("tone").classList.add("on");$("tone").textContent=`Stop tone (${T[inst][i][0]})`}
+$("tone").onclick=()=>{if(osc){stopOsc();return}if((sel!==null?sel:cur)===null){$("msg").textContent="Tap a string first, then play its tone.";return}startTone()};
+$("start").onclick=async()=>{
+if(running){running=false;if(stream)stream.getTracks().forEach(x=>x.stop());if(ctx){ctx.close();ctx=null}stopOsc();$("start").textContent="Start microphone";cents=null;refresh();return}
+try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ctx=new(window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=4096;buf=new Float32Array(an.fftSize);src.connect(an);
+running=true;$("start").textContent="Stop";$("msg").textContent="Listening… pluck one string at a time.";refresh()}
+catch(e){$("msg").textContent=e&&e.name==="NotAllowedError"?"Microphone blocked — allow it in your browser’s site settings, then press Start again.":"Microphone unavailable here — use the reference tone to tune by ear."}};
+$("auto").onclick=()=>{sel=null;cents=null;$("auto").classList.add("on");key="";refresh()};
+$("reset").onclick=()=>{done[inst].clear();$("msg").textContent="Ticks cleared.";key="";refresh()};
+function setRef(d){ref=Math.max(410,Math.min(470,ref+d));try{localStorage.setItem("ref",ref)}catch(e){}$("rv").textContent=ref+" Hz";if(osc)startTone();key="";cents=null;refresh()}
+$("rm").onclick=()=>setRef(-1);$("rp").onclick=()=>setRef(1);$("rv").textContent=ref+" Hz";
+tabs();refresh();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
 
